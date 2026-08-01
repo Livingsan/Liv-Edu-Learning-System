@@ -1,0 +1,17 @@
+fastapi
+uvicorn[standard]
+motor
+pydantic
+pydantic-settings
+python-jose[cryptography]
+passlib[bcrypt]
+python-multipart
+httpx
+pymupdf
+langchain
+langchain-community
+chromadb
+sentence-transformers
+Pillow
+python-dotenv
+email-validator
