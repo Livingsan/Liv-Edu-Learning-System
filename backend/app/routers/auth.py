@@ -1,7 +1,13 @@
+import asyncio
+import hashlib
+import secrets
+import smtplib
+from email.message import EmailMessage
 from fastapi import APIRouter, HTTPException, Depends, status
 from datetime import datetime, timedelta
 from bson import ObjectId
-from pydantic import BaseModel
+from pydantic import BaseModel, EmailStr, Field
+from app.core.config import settings
 from app.models.user import UserCreate, UserLogin, UserResponse, TokenResponse, PasswordChange
 from app.core.security import get_password_hash, verify_password, create_access_token, get_current_user
 from app.core.database import get_db
@@ -115,28 +121,86 @@ async def update_profile(data: dict, current_user=Depends(get_current_user), db=
     return updated
 
 class ForgotPasswordVerify(BaseModel):
-    email: str
+    email: EmailStr
 
 class ForgotPasswordReset(BaseModel):
-    email: str
-    new_password: str
+    email: EmailStr
+    token: str = Field(min_length=32, max_length=128)
+    new_password: str = Field(min_length=6)
+
+def send_password_reset_email(email: str, token: str) -> None:
+    message = EmailMessage()
+    message["Subject"] = "LIV Edu password reset"
+    message["From"] = settings.SMTP_FROM_EMAIL
+    message["To"] = email
+    message.set_content(
+        "Use this one-time code to reset your LIV Edu password:\n\n"
+        f"{token}\n\n"
+        "The code expires in 30 minutes. If you did not request a reset, ignore this email."
+    )
+
+    with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=15) as server:
+        if settings.SMTP_USE_STARTTLS:
+            server.starttls()
+        if settings.SMTP_USERNAME:
+            server.login(settings.SMTP_USERNAME, settings.SMTP_PASSWORD or "")
+        server.send_message(message)
 
 @router.post("/forgot-password/verify")
 async def forgot_password_verify(data: ForgotPasswordVerify, db=Depends(get_db)):
+    if not settings.SMTP_HOST or not settings.SMTP_FROM_EMAIL:
+        raise HTTPException(status_code=503, detail="Password reset email is not configured")
+
     user = await db.users.find_one({"email": data.email})
-    if not user:
-        raise HTTPException(status_code=404, detail="No account found with this email address")
-    return {"message": "Email verified", "email": data.email}
+    if user:
+        now = datetime.utcnow()
+        last_request = user.get("password_reset_requested_at")
+        if isinstance(last_request, datetime) and now - last_request < timedelta(minutes=1):
+            return {"message": "If an account exists, password reset instructions have been sent."}
+
+        token = secrets.token_urlsafe(32)
+        token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+        await db.users.update_one(
+            {"_id": user["_id"]},
+            {"$set": {
+                "password_reset_token": token_hash,
+                "password_reset_expires_at": now + timedelta(minutes=30),
+                "password_reset_requested_at": now,
+            }},
+        )
+        try:
+            await asyncio.to_thread(send_password_reset_email, data.email, token)
+        except (smtplib.SMTPException, OSError) as exc:
+            await db.users.update_one(
+                {"_id": user["_id"], "password_reset_token": token_hash},
+                {"$unset": {
+                    "password_reset_token": "",
+                    "password_reset_expires_at": "",
+                    "password_reset_requested_at": "",
+                }},
+            )
+            raise HTTPException(status_code=503, detail="Unable to send password reset email") from exc
+
+    return {"message": "If an account exists, password reset instructions have been sent."}
 
 @router.post("/forgot-password/reset")
 async def forgot_password_reset(data: ForgotPasswordReset, db=Depends(get_db)):
-    user = await db.users.find_one({"email": data.email})
-    if not user:
-        raise HTTPException(status_code=404, detail="No account found with this email address")
-    if len(data.new_password) < 6:
-        raise HTTPException(status_code=400, detail="Password must be at least 6 characters")
-    await db.users.update_one(
-        {"email": data.email},
-        {"$set": {"password": get_password_hash(data.new_password)}}
+    token_hash = hashlib.sha256(data.token.encode("utf-8")).hexdigest()
+    result = await db.users.update_one(
+        {
+            "email": data.email,
+            "password_reset_token": token_hash,
+            "password_reset_expires_at": {"$gt": datetime.utcnow()},
+        },
+        {
+            "$set": {"password": get_password_hash(data.new_password)},
+            "$unset": {
+                "password_reset_token": "",
+                "password_reset_expires_at": "",
+                "password_reset_requested_at": "",
+            },
+        },
     )
+    if result.matched_count != 1:
+        raise HTTPException(status_code=400, detail="Invalid or expired password reset code")
     return {"message": "Password reset successfully"}

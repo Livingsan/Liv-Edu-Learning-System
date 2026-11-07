@@ -1,9 +1,10 @@
 @echo off
 echo ============================================
-echo   AI FITNESS COACH - Starting Frontend
+echo   LIV Edu - AI Learning System Frontend
 echo ============================================
 echo.
-echo Starting React + Vite dev server...
+echo Starting React + Vite dev server on http://localhost:5173...
+echo.
 cd frontend
 npm run dev
 pause

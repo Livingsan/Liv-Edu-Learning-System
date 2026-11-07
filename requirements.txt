@@ -1,5 +1,2 @@
-flask
-flask-cors
-pymongo
-python-dotenv
-requests
+# Core dependencies for LIV Edu AI Learning System Backend
+-r backend/requirements.txt

@@ -174,7 +174,7 @@ export default function CourseDetail() {
               {activeLesson.video_url && (
                 <div className="aspect-video bg-black rounded-xl mb-6 overflow-hidden border border-white/10 shadow-lg">
                   <video 
-                    src={`http://localhost:8000${activeLesson.video_url}`} 
+                    src={activeLesson.video_url}
                     controls 
                     className="w-full h-full object-contain bg-black"
                   >
@@ -200,7 +200,7 @@ export default function CourseDetail() {
                       return (
                         <a 
                           key={idx} 
-                          href={`http://localhost:8000${res}`} 
+                          href={res}
                           target="_blank" 
                           rel="noreferrer"
                           className="flex items-center justify-between p-3 rounded-lg bg-dark-700/50 border border-white/5 hover:border-primary-500/30 hover:bg-dark-700 transition-all group"

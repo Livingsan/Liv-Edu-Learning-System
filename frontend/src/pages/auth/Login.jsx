@@ -11,6 +11,7 @@ export default function Login() {
   const [showPass, setShowPass] = useState(false)
   const [showForgot, setShowForgot] = useState(false)
   const [forgotEmail, setForgotEmail] = useState('')
+  const [forgotToken, setForgotToken] = useState('')
   const [forgotStep, setForgotStep] = useState(1)
   const [forgotNewPass, setForgotNewPass] = useState('')
   const [forgotConfirmPass, setForgotConfirmPass] = useState('')
@@ -38,9 +39,9 @@ export default function Login() {
     try {
       await api.post('/auth/forgot-password/verify', { email: forgotEmail })
       setForgotStep(2)
-      toast.success('Email verified! Set your new password.')
+      toast.success('If an account exists, a reset code has been emailed.')
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Email not found in our system')
+      toast.error(err.response?.data?.detail || 'Unable to send reset instructions')
     } finally { setForgotLoading(false) }
   }
 
@@ -50,7 +51,7 @@ export default function Login() {
     if (forgotNewPass !== forgotConfirmPass) return toast.error('Passwords do not match')
     setForgotLoading(true)
     try {
-      await api.post('/auth/forgot-password/reset', { email: forgotEmail, new_password: forgotNewPass })
+      await api.post('/auth/forgot-password/reset', { email: forgotEmail, token: forgotToken, new_password: forgotNewPass })
       toast.success('Password reset successfully! Please log in.')
       closeForgot()
     } catch (err) {
@@ -62,6 +63,7 @@ export default function Login() {
     setShowForgot(false)
     setForgotStep(1)
     setForgotEmail('')
+    setForgotToken('')
     setForgotNewPass('')
     setForgotConfirmPass('')
   }
@@ -145,7 +147,7 @@ export default function Login() {
 
             {forgotStep === 1 ? (
               <form onSubmit={handleForgotVerify} className="space-y-4">
-                <p className="text-gray-400 text-sm">Enter your registered email address to verify your account.</p>
+                <p className="text-gray-400 text-sm">Enter your email address and we will send a one-time reset code if an account exists.</p>
                 <div>
                   <label className="label">Email Address</label>
                   <div className="relative">
@@ -156,13 +158,21 @@ export default function Login() {
                 </div>
                 <button type="submit" disabled={forgotLoading} className="btn-primary w-full">
                   {forgotLoading
-                    ? <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Verifying...</>
-                    : <>Verify Email</>}
+                    ? <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Sending...</>
+                    : <>Send Reset Code</>}
                 </button>
               </form>
             ) : (
               <form onSubmit={handleForgotReset} className="space-y-4">
-                <p className="text-gray-400 text-sm">Email verified! Set a new password for <span className="text-primary-400 font-medium">{forgotEmail}</span>.</p>
+                <p className="text-gray-400 text-sm">Enter the reset code sent to <span className="text-primary-400 font-medium">{forgotEmail}</span>.</p>
+                <div>
+                  <label className="label">Reset Code</label>
+                  <div className="relative">
+                    <HiKey className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500 text-lg" />
+                    <input type="text" className="input pl-11" autoComplete="one-time-code"
+                      value={forgotToken} onChange={e => setForgotToken(e.target.value)} required />
+                  </div>
+                </div>
                 <div>
                   <label className="label">New Password</label>
                   <div className="relative">
